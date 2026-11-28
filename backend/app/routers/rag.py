@@ -89,6 +89,8 @@ def ingest(payload: RAGIngestRequest, db: Session = Depends(get_db)):
             chunk_overlap=payload.chunk_overlap,
             embed_provider=embed_provider,
             embed_model=embed_model,
+            vector_store=(payload.vector_store or "faiss").lower(),
+            ann_index=(payload.ann_index or "hnsw").lower(),
         )
     except Exception as e:  # noqa: BLE001
         db.delete(row)
@@ -98,9 +100,11 @@ def ingest(payload: RAGIngestRequest, db: Session = Depends(get_db)):
     row.n_chunks = result["n_chunks"]
     row.storage_path = result["storage_path"]
     row.embedding_model = result["embed_model"]
+    row.vector_store = result["vector_store"]  # what was actually used, after any fallback
     row.metrics_json = {
         "vocab_size": result["vocab_size"], "build_ms": result["build_ms"],
         "n_sources": len(docs), "embed_kind": result["embed_kind"], "dim": result["dim"],
+        "ann_index": result["ann_index"],
     }
     db.commit()
     db.refresh(row)
@@ -112,6 +116,8 @@ def ingest(payload: RAGIngestRequest, db: Session = Depends(get_db)):
         build_ms=result["build_ms"],
         embed_kind=result["embed_kind"],
         dim=result["dim"],
+        vector_store=result["vector_store"],
+        ann_index=result["ann_index"],
         sample_chunks=result["sample_chunks"],
         notes=result["notes"],
     )

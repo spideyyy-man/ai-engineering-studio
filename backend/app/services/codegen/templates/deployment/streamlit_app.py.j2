@@ -1,0 +1,58 @@
+"""{{ service_title }}: an interactive demo for a model trained in AI Engineering Studio.
+
+Model:   {{ algorithm_label }} ({{ task }}){% if target_column %}, predicting "{{ target_column }}"{% endif %}
+
+Trained: on "{{ dataset_name }}" ({{ n_train }} training rows)
+Run:     streamlit run streamlit_app.py
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+from estimators import load_model
+
+st.set_page_config(page_title={{ service_title_literal }}, layout="centered")
+
+
+@st.cache_resource
+def get_model():
+    return load_model(Path(__file__).resolve().parent / "model.pkl")
+
+
+model = get_model()
+FEATURES: list[str] = {{ feature_names_literal }}
+
+st.title({{ service_title_literal }})
+st.caption({{ caption_literal }})
+
+with st.form("inputs"):
+    values = {}
+{% for f in features %}
+{% if f.options_literal %}
+    values[{{ f.name_literal }}] = st.selectbox({{ f.name_literal }}, {{ f.options_literal }}{% if f.option_index is not none %}, index={{ f.option_index }}{% endif %})
+{% elif f.py_type == "float" %}
+    values[{{ f.name_literal }}] = st.number_input({{ f.name_literal }}{% if f.example_literal %}, value=float({{ f.example_literal }}){% endif %})
+{% elif f.py_type == "bool" %}
+    values[{{ f.name_literal }}] = st.checkbox({{ f.name_literal }}{% if f.example_literal %}, value={{ f.example_literal }}{% endif %})
+{% else %}
+    values[{{ f.name_literal }}] = st.text_input({{ f.name_literal }}{% if f.example_literal %}, value=str({{ f.example_literal }}){% endif %})
+{% endif %}
+{% endfor %}
+    submitted = st.form_submit_button("Predict")
+
+if submitted:
+    frame = pd.DataFrame([values], columns=FEATURES)
+    prediction = pd.Series(model.predict(frame)).tolist()[0]
+    st.subheader(f"Prediction: {prediction}")
+{% if task == "classification" %}
+    if hasattr(model, "predict_proba"):
+        try:
+            proba = model.predict_proba(frame)[0]
+            labels = [str(label) for label in getattr(model, "classes_", range(len(proba)))]
+            st.bar_chart(pd.DataFrame({"probability": proba}, index=labels))
+        except Exception:
+            pass
+{% endif %}

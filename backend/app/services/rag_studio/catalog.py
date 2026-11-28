@@ -158,21 +158,28 @@ CHUNKING_STRATEGIES: list[dict[str, Any]] = [
 
 # ───────────────────────────── embedding models ────────────────────────────
 EMBEDDING_MODELS: list[dict[str, Any]] = [
+    # "available": True marks the ones the engine actually runs today
+    # (services/rag_studio/pipeline.py). The rest are listed for reference.
+    {"key": "lsa", "provider": "lsa", "type": "dense-offline", "dims": 256, "available": True,
+     "label": "LSA: TF-IDF + SVD (offline, dense)"},
+    {"key": "BAAI/bge-small-en-v1.5", "provider": "fastembed", "type": "dense-local", "dims": 384, "available": True,
+     "label": "BGE small (fastembed, local)"},
     # dense (API)
     {"key": "gemini-embedding-2", "provider": "google", "type": "dense-api", "dims": 3072,
      "label": "Gemini Embedding 2 (multimodal)", "multimodal": True},
     {"key": "cohere-embed-v4", "provider": "cohere", "type": "dense-api", "dims": 1536, "label": "Cohere embed-v4"},
     {"key": "voyage-3-large", "provider": "voyage", "type": "dense-api", "dims": 1024, "label": "Voyage-3-large"},
-    {"key": "text-embedding-3-large", "provider": "openai", "type": "dense-api", "dims": 3072,
+    {"key": "text-embedding-3-large", "provider": "openai", "type": "dense-api", "dims": 3072, "available": True,
      "label": "OpenAI text-embedding-3-large"},
-    {"key": "text-embedding-3-small", "provider": "openai", "type": "dense-api", "dims": 1536,
+    {"key": "text-embedding-3-small", "provider": "openai", "type": "dense-api", "dims": 1536, "available": True,
      "label": "OpenAI text-embedding-3-small"},
     # dense (open / self-host)
     {"key": "qwen3-embedding-4b", "provider": "sentence-transformers", "type": "dense-open", "dims": 2560,
      "label": "Qwen3-Embedding 4B"},
     {"key": "bge-m3", "provider": "sentence-transformers", "type": "dense-open", "dims": 1024, "label": "BGE-M3"},
     {"key": "jina-v3", "provider": "sentence-transformers", "type": "dense-open", "dims": 1024, "label": "Jina v3"},
-    {"key": "nomic-embed-text", "provider": "ollama", "type": "dense-open", "dims": 768, "label": "Nomic Embed (Ollama)"},
+    {"key": "nomic-embed-text", "provider": "ollama", "type": "dense-open", "dims": 768, "available": True,
+     "label": "Nomic Embed (Ollama)"},
     {"key": "bge-small-en", "provider": "sentence-transformers", "type": "dense-open", "dims": 384, "label": "BGE small"},
     {"key": "all-MiniLM-L6-v2", "provider": "sentence-transformers", "type": "dense-open", "dims": 384, "label": "MiniLM-L6"},
     # sparse / learned-sparse
@@ -211,16 +218,18 @@ VECTOR_STORES: list[dict[str, Any]] = [
     {"key": "pinecone", "label": "Pinecone", "indexes": ["proprietary"], "description": "Zero-ops managed, serverless."},
     {"key": "chroma", "label": "Chroma", "indexes": ["hnsw"], "description": "Easiest local dev; small prod."},
     {"key": "lancedb", "label": "LanceDB", "indexes": ["ivfpq"], "description": "Embedded / edge / data-lake."},
-    {"key": "faiss", "label": "FAISS (local)", "indexes": ["flat", "hnsw", "ivf", "ivfpq"], "recommended": True,
+    {"key": "faiss", "label": "FAISS (local)", "indexes": ["flat", "hnsw"], "recommended": True, "available": True,
      "description": "In-process, fast, file-backed. Default local."},
+    {"key": "numpy", "label": "In-memory (NumPy)", "indexes": ["flat"], "available": True,
+     "description": "Brute-force cosine in memory. Fine for small corpora; also used for TF-IDF."},
     {"key": "elasticsearch", "label": "Elasticsearch / OpenSearch", "indexes": ["hnsw"],
      "description": "Keyword-first legacy stacks (HNSW + BM25)."},
 ]
 
 ANN_INDEXES: list[dict[str, Any]] = [
-    {"key": "flat", "label": "Flat / brute-force",
+    {"key": "flat", "label": "Flat / brute-force", "available": True,
      "description": "Exact; small data / ground truth.", "params": {}},
-    {"key": "hnsw", "label": "HNSW", "recommended": True,
+    {"key": "hnsw", "label": "HNSW", "recommended": True, "available": True,
      "description": "Graph-based; best recall/latency default.",
      "params": {"m": {"type": "int", "default": 16, "min": 4, "max": 64, "step": 2, "label": "M"},
                 "ef_construction": {"type": "int", "default": 200, "min": 16, "max": 1000, "step": 16, "label": "ef_construction"},

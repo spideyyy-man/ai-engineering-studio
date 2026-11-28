@@ -37,8 +37,10 @@
 - Token & cost accounting per run
 
 ## Phase 5 — Deployment & MLOps (Tab 6)
-- FastAPI inference server generation
-- Dockerfile + compose + requirements
+- [x] FastAPI inference server generation (`/predict`, `/health`, `/metadata`, smoke test)
+- [x] Streamlit demo generation
+- [x] Dockerfile + pinned requirements + README per bundle; bundles run without the Studio
+- [x] In-app "Try it" predictions on the packaged model
 - Lightweight experiment tracker (rows in `runs`)
 - Drift detection (KS test, PSI)
 

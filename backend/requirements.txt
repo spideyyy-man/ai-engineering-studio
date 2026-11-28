@@ -1,6 +1,7 @@
 # Core backend dependencies: only packages the app actually imports.
 # Optional extras live in separate files:
 #   requirements-dl.txt   TensorFlow, for in-app Deep Learning training
+#   requirements-rag.txt  local neural embeddings for RAG Studio (fastembed)
 #   requirements-dev.txt  test and lint tools
 
 # --- Web framework ---
@@ -30,6 +31,9 @@ scikit-learn==1.5.2
 xgboost==2.1.1
 lightgbm==4.7.0
 joblib==1.4.2
+
+# --- RAG vector index ---
+faiss-cpu==1.16.0
 
 # --- LLM providers (Ollama is plain HTTP; OpenAI is optional at runtime) ---
 httpx==0.27.2

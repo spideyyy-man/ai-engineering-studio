@@ -9,7 +9,7 @@ Most AutoML tools hide what they do. This one shows you the data issues it found
 
 **Who it's for:** ML and AI engineers who want a quick baseline or prototype, and students or small teams learning how real pipelines fit together.
 
-> **Status: early alpha.** Data, ML, DL and RAG work end to end. Agents and Deployment are placeholders. Expect rough edges, and please report them.
+> **Status: early alpha.** Data, ML, DL, RAG and Deployment work end to end. Agents is still a placeholder. Expect rough edges, and please report them.
 
 ![Data & EDA studio: quality issues with recommended fixes](docs/screenshots/data-studio.png)
 
@@ -41,9 +41,9 @@ Most AutoML tools hide what they do. This one shows you the data issues it found
 | **Data Engineering & EDA** | ✅ Working | Upload CSV / TSV / Excel / Parquet / JSON. Profile columns, detect quality issues, get preprocessing recommendations, apply fixes with history and undo, detect the task type, compute a baseline, and export a scikit-learn preprocessing script. |
 | **Machine Learning** | ✅ Working | Train classification, regression and clustering models (scikit-learn, XGBoost, LightGBM) with automatic preprocessing, cross-validation and grid-based tuning. Download the pickled pipeline and a usage script. |
 | **Deep Learning** | 🟡 Partial | Pick a preset (ANN, Wide & Deep, CNN, ResNet50 transfer, LSTM, GRU, Transformer, time-series LSTM), edit layers, check shapes, and export runnable Keras code. In-app training works for **tabular** data only and needs TensorFlow installed. |
-| **RAG Engineering** | 🟡 Partial | Ingest pasted text, web pages, or local `.txt` / `.md` / `.csv` files. Choose fixed, recursive, sentence or semantic chunking, then retrieve with dense (TF-IDF), sparse (BM25), hybrid (RRF) or MMR. Optional query rewriting, LLM reranking and answer generation through Ollama or OpenAI. FAISS, Chroma, Qdrant and PDF/DOCX parsing are **not wired up yet**. |
+| **RAG Engineering** | ✅ Working | Ingest pasted text, web pages, or local `.txt` / `.md` / `.csv` files. Choose fixed, recursive, sentence or semantic chunking. Embed with TF-IDF, LSA (offline, dense), local neural embeddings via fastembed (BGE-small), Ollama or OpenAI, and index dense vectors in **FAISS** (flat or HNSW) or in memory. Retrieve with dense, sparse (BM25), hybrid (RRF) or MMR, with optional query rewriting, LLM reranking and answer generation through Ollama or OpenAI. PDF/DOCX loading and other vector databases aren't wired up yet. |
 | **AI Agents** | ⏳ Planned | Shows the planned agent types and tools only. The API returns "not implemented". |
-| **Deployment & MLOps** | ⏳ Planned | Shows the planned deployment targets only. The API returns "not implemented". |
+| **Deployment** | ✅ Working | Package any trained ML model as a downloadable **FastAPI service** (`/predict`, `/health`, `/metadata`) or **Streamlit demo**, each with a Dockerfile, a README, a sample request and requirements pinned to the versions the model was trained with. The bundle runs without AI Engineering Studio. Try predictions in the app before you download. Drift monitoring is planned. |
 | **Projects Hub** | ✅ Working | Create, rename and delete projects. Every dataset, model and index belongs to a project. |
 | **Settings** | ✅ Working | Read-only view of the configured providers, plus an LLM connectivity check. |
 
@@ -87,6 +87,8 @@ python -m venv .venv
 pip install -r requirements.txt
 # optional, for in-app Deep Learning training (Python 3.9-3.12 only):
 # pip install -r requirements-dl.txt
+# optional, for local neural embeddings in RAG Studio (downloads a ~70 MB model on first use):
+# pip install -r requirements-rag.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -108,7 +110,7 @@ The UI runs at <http://localhost:5180>.
 
 The [`samples/`](samples) folder has data to play with straight away:
 
-- **`customer_churn.csv`**: 600 synthetic customers with a yes/no `churned` target and some deliberate problems (missing values, duplicates, an outlier, an ID column). Upload it in **Data & EDA**, set the target to `churned`, fix the issues, then train a model in **ML Studio**.
+- **`customer_churn.csv`**: 600 synthetic customers with a yes/no `churned` target and some deliberate problems (missing values, duplicates, an outlier, an ID column). Upload it in **Data & EDA**, set the target to `churned` and fix the issues. Train a model in **ML Studio**, then package it as an API in **Deployment Studio**.
 - **`ml_glossary.md`**: a short ML glossary. Paste it into **RAG Studio** as a text source and ask questions like "Why can duplicate rows make my scores look better?"
 
 ### 5. (Optional) Ollama for RAG answers
@@ -196,9 +198,9 @@ docs/             architecture, API, DB schema, roadmap, screenshots
 
 Contributions are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and guidelines, and look for issues labelled [`good first issue`](https://github.com/spideyyy-man/ai-engineering-studio/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Good places to start:
 
-- Wire up a real vector store (FAISS or Chroma) in `services/rag_studio/`
-- Add PDF/DOCX loading to RAG Studio
-- Build the first Deployment generator: a FastAPI `/predict` service for a trained ML model
+- Add DOCX loading to RAG Studio (PDF is in progress in issue #2)
+- Add drift monitoring to Deployment Studio: compare live inputs against the training data (KS test, PSI)
+- Build the AI Agents studio: a ReAct agent with tools such as RAG lookup over your indexes
 - Add tests for the parts that aren't covered yet (auto-fix, transforms and undo, DL training)
 
 Open an issue first for anything large, so we can agree on the approach. Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).

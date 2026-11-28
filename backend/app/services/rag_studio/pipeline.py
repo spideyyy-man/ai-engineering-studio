@@ -250,6 +250,95 @@ def _embed_remote(texts: list[str], provider: str, model: str, s) -> np.ndarray 
         return None
 
 
+def _normalize(m: np.ndarray) -> np.ndarray:
+    m = np.asarray(m, dtype=np.float32)
+    return m / np.clip(np.linalg.norm(m, axis=1, keepdims=True), 1e-9, None)
+
+
+# LSA: TF-IDF reduced to dense vectors with truncated SVD. Fully offline, and
+# dense, so it works with FAISS. Captures some synonymy that raw TF-IDF misses.
+LSA_MAX_DIMS = 256
+
+
+def _fit_lsa(matrix, store: Path) -> np.ndarray | None:
+    from sklearn.decomposition import TruncatedSVD
+
+    dims = min(LSA_MAX_DIMS, matrix.shape[0] - 1, matrix.shape[1] - 1)
+    if dims < 2:
+        return None
+    svd = TruncatedSVD(n_components=dims, random_state=42)
+    dense = svd.fit_transform(matrix)
+    joblib.dump(svd, store / "lsa.joblib")
+    return _normalize(dense)
+
+
+def _lsa_queries(store: Path, queries: list[str]) -> np.ndarray:
+    vectorizer = joblib.load(store / "tfidf.joblib")
+    svd = joblib.load(store / "lsa.joblib")
+    return _normalize(svd.transform(vectorizer.transform(queries)))
+
+
+# fastembed: small ONNX embedding models that run locally without PyTorch.
+# Optional dependency (requirements-rag.txt); the model downloads on first use.
+_FASTEMBED_MODELS: dict[str, Any] = {}
+
+
+def _fastembed_model(name: str):
+    if name not in _FASTEMBED_MODELS:
+        from fastembed import TextEmbedding  # optional dependency
+
+        _FASTEMBED_MODELS[name] = TextEmbedding(model_name=name)
+    return _FASTEMBED_MODELS[name]
+
+
+def _embed_fastembed(texts: list[str], model: str, *, query: bool) -> np.ndarray:
+    m = _fastembed_model(model)
+    vecs = list(m.query_embed(texts)) if query else list(m.passage_embed(texts))
+    return _normalize(np.array(vecs))
+
+
+# FAISS: a real vector index. Vectors are L2-normalized, so inner product is
+# cosine similarity.
+def _faiss_available() -> bool:
+    try:
+        import faiss  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def _build_faiss(dense: np.ndarray, ann: str, store: Path) -> str:
+    import faiss
+
+    dim = dense.shape[1]
+    if ann == "hnsw":
+        index = faiss.IndexHNSWFlat(dim, 32, faiss.METRIC_INNER_PRODUCT)
+        index.hnsw.efConstruction = 200
+        index.hnsw.efSearch = 128
+        kind = "hnsw"
+    else:
+        index = faiss.IndexFlatIP(dim)
+        kind = "flat"
+    index.add(np.ascontiguousarray(dense, dtype=np.float32))
+    faiss.write_index(index, str(store / "faiss.index"))
+    return kind
+
+
+def _faiss_scores(store: Path, qm: np.ndarray, n: int) -> np.ndarray:
+    """Cosine score for every chunk (searched through FAISS), averaged over queries."""
+    import faiss
+
+    index = faiss.read_index(str(store / "faiss.index"))
+    if hasattr(index, "hnsw"):
+        index.hnsw.efSearch = max(128, n)
+    sims, ids = index.search(np.ascontiguousarray(qm, dtype=np.float32), n)
+    scores = np.zeros((qm.shape[0], n), dtype=np.float32)
+    for row in range(qm.shape[0]):
+        valid = ids[row] >= 0
+        scores[row, ids[row][valid]] = sims[row][valid]
+    return scores.mean(axis=0)
+
+
 # ───────────────────────────── build (index-time) ──────────────────────────
 def build_index(
     project_id: str,
@@ -261,6 +350,8 @@ def build_index(
     chunk_overlap: int = 64,
     embed_provider: str = "tfidf",
     embed_model: str = "tfidf",
+    vector_store: str = "faiss",
+    ann_index: str = "hnsw",
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     notes: list[str] = []
@@ -283,12 +374,27 @@ def build_index(
     save_npz(store / "matrix.npz", matrix)
 
     embed_kind, dim = "tfidf", len(vectorizer.vocabulary_)
-    if embed_provider in ("ollama", "openai"):
+    dense: np.ndarray | None = None
+    if embed_provider == "lsa":
+        dense = _fit_lsa(matrix, store)
+        if dense is not None:
+            embed_kind = "lsa"
+        else:
+            notes.append("LSA needs at least 3 chunks and a few distinct words — used TF-IDF instead.")
+    elif embed_provider == "fastembed":
+        try:
+            dense = _embed_fastembed(texts, embed_model, query=False)
+            embed_kind = "neural"
+        except ImportError:
+            notes.append("fastembed isn't installed — used TF-IDF. Install it with "
+                         "`pip install -r requirements-rag.txt`.")
+        except Exception as e:  # noqa: BLE001 - e.g. no internet for the first model download
+            notes.append(f"fastembed couldn't load '{embed_model}' ({e}) — used TF-IDF instead.")
+    elif embed_provider in ("ollama", "openai"):
         s = get_settings()
         dense = _embed_remote(texts, embed_provider, embed_model, s)
         if dense is not None:
-            np.save(store / "dense.npy", dense)
-            embed_kind, dim = "neural", int(dense.shape[1])
+            embed_kind = "neural"
         else:
             notes.append(
                 f"embedder '{embed_provider}:{embed_model}' was unreachable — fell back to TF-IDF "
@@ -296,13 +402,31 @@ def build_index(
             )
     elif embed_provider not in ("tfidf", "sklearn", ""):
         notes.append(
-            f"embedder '{embed_model}' needs a library not installed here (sentence-transformers / API) — "
-            f"using TF-IDF. Selection saved in the pipeline config."
+            f"embedder '{embed_model}' isn't available in this engine yet — used TF-IDF. "
+            f"Available: TF-IDF, LSA, fastembed (local), Ollama, OpenAI."
         )
+
+    # Store: dense vectors go into FAISS when chosen (and installed); TF-IDF is
+    # sparse, so it always stays in the in-memory NumPy/SciPy store.
+    store_used, ann_used = "numpy", "flat"
+    if dense is not None:
+        np.save(store / "dense.npy", dense)  # also feeds MMR's similarity matrix
+        dim = int(dense.shape[1])
+        if vector_store == "faiss":
+            if _faiss_available():
+                ann_used = _build_faiss(dense, ann_index, store)
+                store_used = "faiss"
+            else:
+                notes.append("FAISS isn't installed — kept vectors in memory (NumPy) instead.")
+        elif vector_store not in ("numpy", "", None):
+            notes.append(f"vector store '{vector_store}' isn't available yet — kept vectors in memory (NumPy).")
+    elif vector_store == "faiss":
+        notes.append("TF-IDF vectors are sparse, so they stay in memory. Choose LSA or a neural "
+                     "embedder to index with FAISS.")
 
     meta = {
         "embed_kind": embed_kind, "embed_provider": embed_provider, "embed_model": embed_model,
-        "dim": dim, "n_chunks": len(chunks),
+        "dim": dim, "n_chunks": len(chunks), "vector_store": store_used, "ann_index": ann_used,
         "chunk_impl": chunk_impl, "chunk_size": chunk_size, "chunk_overlap": chunk_overlap,
     }
     (store / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
@@ -320,15 +444,33 @@ def _load(store: Path):
     return meta, chunks
 
 
-def _dense_scores(store: Path, meta: dict, queries: list[str], s) -> np.ndarray:
+def _query_vectors(store: Path, meta: dict, queries: list[str], s) -> np.ndarray | None:
+    """Embed the queries the same way the chunks were embedded (None = unavailable)."""
+    kind, provider = meta["embed_kind"], meta.get("embed_provider")
+    if kind == "lsa":
+        return _lsa_queries(store, queries)
+    if kind == "neural" and provider == "fastembed":
+        try:
+            return _embed_fastembed(queries, meta["embed_model"], query=True)
+        except Exception:  # noqa: BLE001
+            return None
+    if kind == "neural":
+        return _embed_remote(queries, provider, meta["embed_model"], s)
+    return None
+
+
+def _dense_scores(store: Path, meta: dict, queries: list[str], s, notes: list[str] | None = None) -> np.ndarray:
     """Mean cosine score per chunk across all (transformed) queries."""
-    if meta["embed_kind"] == "neural":
-        dense = np.load(store / "dense.npy")
-        qm = _embed_remote(queries, meta["embed_provider"], meta["embed_model"], s)
-        if qm is None:  # provider went away since build — fall back to tfidf
-            return _tfidf_scores(store, queries)
-        return (qm @ dense.T).mean(axis=0)
-    return _tfidf_scores(store, queries)
+    if meta["embed_kind"] == "tfidf":
+        return _tfidf_scores(store, queries)
+    qm = _query_vectors(store, meta, queries, s)
+    if qm is None:  # e.g. the embedding provider went away since the build
+        if notes is not None:
+            notes.append("the index's embedder isn't reachable now — scored with TF-IDF instead.")
+        return _tfidf_scores(store, queries)
+    if meta.get("vector_store") == "faiss" and (store / "faiss.index").exists() and _faiss_available():
+        return _faiss_scores(store, qm, int(meta["n_chunks"]))
+    return (qm @ np.load(store / "dense.npy").T).mean(axis=0)
 
 
 def _tfidf_scores(store: Path, queries: list[str]) -> np.ndarray:
@@ -421,7 +563,7 @@ def run_query(
     trace["transform"] = tinfo
 
     # ── 2. retrieve
-    dense = _dense_scores(store, meta, queries, s)
+    dense = _dense_scores(store, meta, queries, s, notes)
     sparse = _bm25_scores(chunks, queries)
     pool = max(k, rerank_top_n if rerank != "none" else k)
 
@@ -430,7 +572,7 @@ def run_query(
     elif retriever == "sparse":
         order = np.argsort(-sparse)[:pool].tolist(); primary = sparse
     elif retriever == "mmr":
-        sim = np.load(store / "dense.npy") if meta["embed_kind"] == "neural" else load_npz(store / "matrix.npz")
+        sim = np.load(store / "dense.npy") if (store / "dense.npy").exists() else load_npz(store / "matrix.npz")
         order = _mmr(dense, sim, pool, alpha); primary = dense
     else:  # hybrid
         d_order = np.argsort(-dense).tolist()

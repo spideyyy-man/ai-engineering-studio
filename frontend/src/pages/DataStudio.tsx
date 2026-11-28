@@ -348,7 +348,7 @@ export default function DataStudio() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
         {/* ─── Left rail ─── */}
         <div className="space-y-5">
           <Card title="Upload">
@@ -420,7 +420,7 @@ export default function DataStudio() {
         </div>
 
         {/* ─── Right pane ─── */}
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {error && (
             <div className="rounded-lg border border-red-700/40 bg-red-900/20 px-4 py-3 text-sm text-red-200">
               {error}
@@ -449,7 +449,7 @@ export default function DataStudio() {
 
               <SectionPanel sectionKey={section}>
                 {section === "overview" && (
-                  <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
+                  <div className="grid grid-cols-[minmax(0,1fr)] gap-3 2xl:grid-cols-[minmax(0,1fr)_320px]">
                     <Card title="Schema & sample" subtitle="First 10 rows with detected dtypes.">
                       <DataTable
                         columns={summary.columns.map((c) => ({

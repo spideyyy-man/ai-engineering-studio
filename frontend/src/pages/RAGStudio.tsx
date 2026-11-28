@@ -46,7 +46,7 @@ export default function RAGStudio() {
   const [srcText, setSrcText] = useState(SAMPLE);
   const [chunkImpl, setChunkImpl] = useState("recursive");
   const [chunkP, setChunkP] = useState<Record<string, unknown>>({ size: 512, overlap: 64 });
-  const [embedKey, setEmbedKey] = useState("tfidf");
+  const [embedKey, setEmbedKey] = useState("lsa");
   const [storeImpl, setStoreImpl] = useState("faiss");
   const [annImpl, setAnnImpl] = useState("hnsw");
   // query-time
@@ -92,11 +92,12 @@ export default function RAGStudio() {
     }
   }
 
-  // embedding options: TF-IDF (real, offline) + every catalog model
+  // Embedding options: only the ones the engine actually runs (TF-IDF plus the
+  // catalog entries marked available).
   const embedOpts = useMemo(() => {
-    const base = [{ value: "tfidf", label: "TF-IDF — offline, built-in ★" }];
-    const more = (cat?.embeddings ?? []).map((e) => ({
-      value: e.key, label: `${e.label} · ${e.provider}${e.dims ? ` · ${e.dims}d` : ""}`,
+    const base = [{ value: "tfidf", label: "TF-IDF (offline, sparse)" }];
+    const more = (cat?.embeddings ?? []).filter((e) => e.available).map((e) => ({
+      value: e.key, label: `${e.label}${e.dims ? ` · ${e.dims}d` : ""}`,
     }));
     return [...base, ...more];
   }, [cat]);
@@ -107,6 +108,9 @@ export default function RAGStudio() {
 
   const opts = (arr?: { key: string; label: string; recommended?: boolean }[]) =>
     (arr ?? []).map((x) => ({ value: x.key, label: x.label + (x.recommended ? " ★" : "") }));
+  // Stores and index types: only the ones the engine runs.
+  const availOpts = (arr?: { key: string; label: string; recommended?: boolean; available?: boolean }[]) =>
+    opts((arr ?? []).filter((x) => x.available));
 
   const chunkSpec = cat?.chunking.find((c) => c.key === chunkImpl)?.params;
 
@@ -218,8 +222,8 @@ export default function RAGStudio() {
 
             <Stage n={4} title="Store / Index">
               <div className="grid grid-cols-2 gap-2">
-                <PrettySelect label="DB" value={storeImpl} onChange={setStoreImpl} block accent="focus-within:border-studio-rag" options={opts(cat?.vector_stores)} />
-                <PrettySelect label="ANN" value={annImpl} onChange={setAnnImpl} block accent="focus-within:border-studio-rag" options={opts(cat?.ann_indexes)} />
+                <PrettySelect label="DB" value={storeImpl} onChange={setStoreImpl} block accent="focus-within:border-studio-rag" options={availOpts(cat?.vector_stores)} />
+                <PrettySelect label="ANN" value={annImpl} onChange={setAnnImpl} block accent="focus-within:border-studio-rag" options={availOpts(cat?.ann_indexes)} />
               </div>
             </Stage>
 
@@ -229,7 +233,11 @@ export default function RAGStudio() {
             </button>
             {buildRes && (
               <div className="rounded-lg border border-bg-border bg-bg-panel p-3 text-xs text-slate-300">
-                ✓ {buildRes.index.name} · {buildRes.n_chunks} chunks · {buildRes.embed_kind} ({buildRes.dim}d) · {buildRes.build_ms} ms
+                ✓ {buildRes.index.name} · {buildRes.n_chunks} chunks · {buildRes.embed_kind} ({buildRes.dim}d)
+                {" · "}
+                {buildRes.vector_store === "faiss" ? `FAISS ${(buildRes.ann_index ?? "flat").toUpperCase()}` : "in memory"}
+                {" · "}
+                {buildRes.build_ms} ms
                 {buildRes.notes.map((nt, i) => <p key={i} className="mt-1 text-amber-400">⚠ {nt}</p>)}
               </div>
             )}

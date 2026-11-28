@@ -1,12 +1,16 @@
-import { useMemo, type ComponentType } from "react";
-import PlotImport from "react-plotly.js";
+import { lazy, Suspense, useMemo, type ComponentType } from "react";
 
-// react-plotly.js is a CommonJS package. Depending on the bundler (Vite 8 /
-// Rolldown in dev vs. build), the default import is either the component or a
-// `{ default: Component }` wrapper, so unwrap it once here.
-const Plot = ((PlotImport as unknown as { default?: unknown }).default ?? PlotImport) as ComponentType<
-  Record<string, unknown>
->;
+type PlotComponent = ComponentType<Record<string, unknown>>;
+
+// Plotly is several MB, so it is only downloaded the first time a chart is
+// shown. react-plotly.js is a CommonJS package: depending on the bundler the
+// module's default export is either the component or a `{ default: Component }`
+// wrapper, so unwrap it here.
+const Plot = lazy(async () => {
+  const mod = (await import("react-plotly.js")) as unknown as { default: unknown };
+  const inner = (mod.default as { default?: unknown })?.default ?? mod.default;
+  return { default: inner as PlotComponent };
+});
 
 interface Props {
   figure: unknown;
@@ -81,12 +85,20 @@ export default function PlotlyChart({ figure, height = 320 }: Props) {
   }, [figure, height]);
 
   return (
-    <Plot
-      data={fig.data}
-      layout={fig.layout}
-      useResizeHandler
-      style={{ width: "100%", height }}
-      config={{ displaylogo: false, responsive: true }}
-    />
+    <Suspense
+      fallback={
+        <div className="grid place-items-center text-xs text-slate-500" style={{ height }} role="status">
+          Loading chart…
+        </div>
+      }
+    >
+      <Plot
+        data={fig.data}
+        layout={fig.layout}
+        useResizeHandler
+        style={{ width: "100%", height }}
+        config={{ displaylogo: false, responsive: true }}
+      />
+    </Suspense>
   );
 }

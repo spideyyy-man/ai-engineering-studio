@@ -6,6 +6,8 @@ export interface ParamSpec {
 }
 interface CatItem {
   key: string; label: string; description?: string; recommended?: boolean;
+  /** True when the engine actually runs this option today. */
+  available?: boolean;
   params?: Record<string, ParamSpec>;
   [k: string]: unknown;
 }
@@ -47,7 +49,8 @@ export interface RagIndex {
 
 export interface RagIngestResponse {
   index: RagIndex; n_chunks: number; vocab_size: number; build_ms: number;
-  embed_kind: string; dim: number; sample_chunks: string[]; notes: string[];
+  embed_kind: string; dim: number; vector_store?: string; ann_index?: string;
+  sample_chunks: string[]; notes: string[];
 }
 
 export interface RagRetrievedDoc { content: string; score: number | null; metadata: Record<string, unknown> }

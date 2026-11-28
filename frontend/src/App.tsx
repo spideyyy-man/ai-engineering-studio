@@ -1,5 +1,5 @@
 import { Routes, Route, NavLink, Navigate, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import clsx from "clsx";
 import {
   Database,
@@ -15,14 +15,24 @@ import {
   Pin,
 } from "lucide-react";
 
-import ProjectsHub from "@/pages/ProjectsHub";
-import DataStudio from "@/pages/DataStudio";
-import MLStudio from "@/pages/MLStudio";
-import DLStudio from "@/pages/DLStudio";
-import RAGStudio from "@/pages/RAGStudio";
-import AgentStudio from "@/pages/AgentStudio";
-import DeploymentStudio from "@/pages/DeploymentStudio";
-import SettingsPage from "@/pages/Settings";
+// Each studio is loaded on demand, so the first page doesn't pay for every
+// other page (Plotly alone is several MB and only some pages draw charts).
+const ProjectsHub = lazy(() => import("@/pages/ProjectsHub"));
+const DataStudio = lazy(() => import("@/pages/DataStudio"));
+const MLStudio = lazy(() => import("@/pages/MLStudio"));
+const DLStudio = lazy(() => import("@/pages/DLStudio"));
+const RAGStudio = lazy(() => import("@/pages/RAGStudio"));
+const AgentStudio = lazy(() => import("@/pages/AgentStudio"));
+const DeploymentStudio = lazy(() => import("@/pages/DeploymentStudio"));
+const SettingsPage = lazy(() => import("@/pages/Settings"));
+
+function PageLoading() {
+  return (
+    <div className="flex h-full items-center justify-center text-sm text-slate-500" role="status">
+      Loading…
+    </div>
+  );
+}
 
 import { useProjectStore } from "@/store/projectStore";
 import ProjectSwitcher from "@/components/ProjectSwitcher";
@@ -46,7 +56,7 @@ const WORKFLOW: NavItem[] = [
   { to: "/dl", label: "DL Studio", icon: Network, accent: "text-studio-dl", tick: "bg-studio-dl" },
   { to: "/rag", label: "RAG Studio", icon: BookOpen, accent: "text-studio-rag", tick: "bg-studio-rag" },
   { to: "/agents", label: "AI Agents", icon: Bot, accent: "text-studio-agent", tick: "bg-studio-agent", planned: true },
-  { to: "/deploy", label: "Deployment", icon: Rocket, accent: "text-studio-deploy", tick: "bg-studio-deploy", planned: true },
+  { to: "/deploy", label: "Deployment", icon: Rocket, accent: "text-studio-deploy", tick: "bg-studio-deploy" },
 ];
 
 const PROJECTS: NavItem = { to: "/projects", label: "Projects", icon: LayoutGrid, accent: "text-slate-100" };
@@ -202,6 +212,7 @@ export default function App() {
 
       {/* Main */}
       <main className="flex-1 overflow-y-auto">
+        <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/" element={<Navigate to="/projects" replace />} />
           <Route path="/projects" element={<ProjectsHub />} />
@@ -214,6 +225,7 @@ export default function App() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/projects" replace />} />
         </Routes>
+        </Suspense>
       </main>
     </div>
   );

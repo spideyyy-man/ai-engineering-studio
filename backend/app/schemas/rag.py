@@ -71,8 +71,10 @@ class RAGIngestResponse(BaseModel):
     n_chunks: int
     vocab_size: int
     build_ms: int
-    embed_kind: str = "tfidf"          # tfidf | neural
+    embed_kind: str = "tfidf"          # tfidf | lsa | neural
     dim: int = 0
+    vector_store: str = "numpy"        # faiss | numpy (what was actually used)
+    ann_index: str = "flat"            # flat | hnsw
     sample_chunks: list[str] = []
     notes: list[str] = []              # honest degradation messages
 

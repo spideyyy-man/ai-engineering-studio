@@ -1,0 +1,6 @@
+# Optional: local neural embeddings for RAG Studio, with no PyTorch.
+# fastembed runs small ONNX models (default: BAAI/bge-small-en-v1.5, 384 dims).
+# The model (~70 MB) is downloaded once, the first time you build an index with it.
+#
+#   pip install -r requirements.txt -r requirements-rag.txt
+fastembed==0.9.1

@@ -1,0 +1,30 @@
+"""Smoke test for the generated service.
+
+    pip install pytest httpx
+    pytest test_service.py
+"""
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from main import app
+
+client = TestClient(app)
+SAMPLE = json.loads((Path(__file__).resolve().parent / "sample_request.json").read_text())
+
+
+def test_health():
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_predict_sample_request():
+    response = client.post("/predict", json=SAMPLE)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert len(body["predictions"]) == len(SAMPLE["instances"])
+
+
+def test_unknown_field_is_rejected():
+    response = client.post("/predict", json={"instances": [{"not_a_feature": 1}]})
+    assert response.status_code == 422

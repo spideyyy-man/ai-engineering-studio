@@ -59,7 +59,16 @@ from .rag import (
     RAGQueryResponse,
 )
 from .agent import AgentCreate, AgentRead, AgentRunRequest, AgentRunRead
-from .deployment import DeployGenerateRequest, DeploymentRead
+from .deployment import (
+    BundleFile,
+    DeployableModel,
+    DeployGenerateRequest,
+    DeploymentDetail,
+    DeploymentRead,
+    DeploymentSummary,
+    DeployPredictRequest,
+    DeployPredictResponse,
+)
 from .settings import SettingsRead, SettingsUpdate
 
 __all__ = [
@@ -123,6 +132,12 @@ __all__ = [
     "AgentRunRead",
     "DeployGenerateRequest",
     "DeploymentRead",
+    "BundleFile",
+    "DeployableModel",
+    "DeploymentDetail",
+    "DeploymentSummary",
+    "DeployPredictRequest",
+    "DeployPredictResponse",
     "SettingsRead",
     "SettingsUpdate",
 ]

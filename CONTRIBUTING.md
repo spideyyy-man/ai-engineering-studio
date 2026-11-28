@@ -5,8 +5,8 @@ Thanks for wanting to help! This guide explains how to get a change from your ma
 ## Ways to contribute
 
 - **Pick up a good first issue.** Look for the [`good first issue`](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) label.
-- **Build a planned studio.** AI Agents and Deployment are placeholders today. Open an issue saying which part you'd like to take, so two people don't build the same thing.
-- **Wire up a real backend for RAG Studio:** FAISS or Chroma vector stores, PDF/DOCX loading, a neural reranker.
+- **Build a planned feature.** The AI Agents studio and drift monitoring in Deployment Studio are still to do. Open an issue saying which part you'd like to take, so two people don't build the same thing.
+- **Extend RAG Studio:** DOCX loading, more vector databases (Chroma, Qdrant), a neural reranker.
 - **Fix a bug** or improve tests, accessibility or performance.
 - **Improve docs:** README, code comments, setup notes.
 - **Propose an idea** by opening a feature-request issue.
